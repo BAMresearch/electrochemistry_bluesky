@@ -30,7 +30,7 @@ from bluesky.utils import Msg
 from keithley2460_ophyd.backend import SequenceBackend, SequenceRequest
 from keithley2460_ophyd.exceptions import ValidationError
 from keithley2460_ophyd.flyer import SequenceFlyer, archive_retained
-from keithley2460_ophyd.models import SafetyLimits, Sequence, to_dict
+from keithley2460_ophyd.models import SafetyLimits, Sequence, to_dict, trigger_waits
 from keithley2460_ophyd.validation import positive, text
 
 from .callbacks import RunFileWriter
@@ -56,6 +56,9 @@ class Session:
     resource: str | None = None
     serial: str | None = None
     terminals: Literal["front", "rear"] = "front"
+    # Which edge on START (line 6) counts: for an external start and for
+    # trigger_each_pulse rows. Match the trigger source (a beamline output).
+    start_edge: Literal["rising", "falling"] = "rising"
     start_timeout_s: float | None = None
     poll_period_s: float = 1.0
     sim_speed: float = 1.0
@@ -88,6 +91,8 @@ class Session:
             text(self.serial, "serial")
         if self.terminals not in ("front", "rear"):
             raise ValidationError("terminals must be 'front' or 'rear'")
+        if self.start_edge not in ("rising", "falling"):
+            raise ValidationError("start_edge must be 'rising' or 'falling'")
         if self.start_timeout_s is not None:
             positive(self.start_timeout_s, "start_timeout_s")
         positive(self.poll_period_s, "poll_period_s")
@@ -169,6 +174,7 @@ def session_metadata(session: Session) -> dict[str, Any]:
             "resource": session.resource,
             "serial": session.serial,
             "terminals": session.terminals,
+            "start_edge": session.start_edge,
             "facility": session.facility,
             "instrument": session.instrument,
             "station": session.station_name,
@@ -242,7 +248,10 @@ def make_backend(session: Session) -> SequenceBackend:
 
     assert session.resource is not None and session.serial is not None  # by Session
     return k2460_sequence_backend(
-        session.resource, terminals=session.terminals, expected_serial_number=session.serial
+        session.resource,
+        terminals=session.terminals,
+        expected_serial_number=session.serial,
+        start_edge=session.start_edge,
     )
 
 
@@ -421,10 +430,18 @@ def validate_rows(
                     f", {note}"
                     for note in direction_notes(runs[measurement_id].row, session.directions)
                 )
-                + _hold_note(request.sequence),
+                + _hold_note(request.sequence)
+                + _trigger_note(request.sequence),
             )
         )
     return results
+
+
+def _trigger_note(sequence: Sequence) -> str:
+    waits = trigger_waits(sequence)
+    if not waits:
+        return ""
+    return f", waits for {waits} START triggers (one per pulse), duration excludes the waits"
 
 
 def _hold_note(sequence: Any) -> str:

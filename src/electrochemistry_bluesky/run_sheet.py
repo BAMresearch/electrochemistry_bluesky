@@ -76,6 +76,12 @@ _COLUMNS = {
     "pulse_s and rest_s; otherwise use one pulse_train row per direction.",
     "start_mode": "immediate: start when the notebook arms the run. external: wait for the "
     "hardware start trigger. Blank = immediate.",
+    "trigger_each_pulse": "pulse_train only: yes = every pulse waits at 0 A for an edge on "
+    "the START input (one beamline trigger per pulse + rest cycle); the 2460 times the pulse "
+    "and the rest itself. Edges that arrive while it is not waiting are ignored, so send "
+    "each trigger at least pulse_s + rest_s + about 1 s after the previous one. Use "
+    "start_mode immediate: with external, one edge starts the pre-rest and the next the "
+    "first pulse. Blank = no.",
     "current_a": "Current in A; positive current raises the cell voltage (charge), "
     "negative current lowers it (discharge). pulse_train and soc_position: signed, the sign "
     "sets the direction. bipolar_pulse: amplitude, applied as +I then -I (or -I then +I, see "
@@ -163,7 +169,16 @@ def direction_notes(row: Mapping[str, object], directions: Mapping[str, str]) ->
     return notes
 
 
-_TEXT = ("measurement_id", "protocol", "start_mode", "start_with", "cv_after", "sample_id", "notes")
+_TEXT = (
+    "measurement_id",
+    "protocol",
+    "start_mode",
+    "trigger_each_pulse",
+    "start_with",
+    "cv_after",
+    "sample_id",
+    "notes",
+)
 _REQUIRED = {
     "pulse_train": ("current_a", "pulse_s", "repeats"),
     "bipolar_pulse": ("current_a", "pulse_s"),
@@ -223,6 +238,15 @@ def _parse_row(
                     errors.append(f"{column}: required value is blank")
             if protocol != "pulse_train" and not _blank(row.get("rest_end_v")):
                 errors.append("rest_end_v: only for pulse_train")
+    trigger = parsed.get("trigger_each_pulse")
+    if trigger is None or trigger == "no":
+        parsed["trigger_each_pulse"] = False
+    elif trigger == "yes":
+        parsed["trigger_each_pulse"] = True
+        if isinstance(protocol, str) and protocol in _PROTOCOLS and protocol != "pulse_train":
+            errors.append("trigger_each_pulse: only for pulse_train")
+    elif isinstance(trigger, str):
+        errors.append("trigger_each_pulse: must be yes, no or blank")
     start = parsed.get("start_mode")
     if start is None:
         parsed["start_mode"] = "immediate"
@@ -300,6 +324,7 @@ def _build_sequence(row: Mapping[str, object]) -> Sequence:
             fast_window_s=value("fast_window_s", 0.5),
             interval_s=value("interval_s", 0.1),
             rest_end_v=optional("rest_end_v"),
+            trigger_each_pulse=row.get("trigger_each_pulse") is True,
         )
     if protocol == "bipolar_pulse":
         pulse_s = value("pulse_s")

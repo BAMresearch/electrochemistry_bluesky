@@ -37,6 +37,7 @@ resource = "TCPIP0::<instrument-ip>::5025::SOCKET"
 serial = "<instrument-serial>" # refuses any other instrument
 terminals = "front"
 poll_period_s = 1.0            # how often the laptop reads new data
+# start_edge = "falling"       # START edge that counts (default "rising")
 # start_timeout_s = 600.0      # external START: abort if none arrives in time
 # facility = "<facility>"      # optional set-up names in every run (below)
 # station = "glovebox-1"       # default "k2460-<serial>"
@@ -61,7 +62,8 @@ electrolyte = "<electrolyte>"
 | `data_dir` | Where run files go. Use a local disk: live reading needs it |
 | `resource`, `serial` | The instrument's address and serial number; both required for `k2460`, and a run refuses any instrument with another serial |
 | `terminals` | `front` or `rear` |
-| `start_timeout_s` | Optional. An external-start run aborts if no START comes in time |
+| `start_edge` | `rising` (default) or `falling`: the edge on START (line 6) that starts an external-start run or a triggered pulse. Match the trigger source |
+| `start_timeout_s` | Optional. An external-start run aborts if no START comes in time; triggered pulses (`trigger_each_pulse`) wait without a limit |
 | `facility`, `instrument`, `station` | Optional names of this set-up, in every run's start document (below) |
 | `[limits]` | The window, maximum current, and per-run duration and record bounds |
 | `[sample]` | Optional description of the cell (below) |

@@ -78,11 +78,13 @@ def make_run(
     shift_s=0,
     origin=True,
     schema=SCHEMA,
+    abi_v1=False,
 ):
     """A run file holding the first ``cut`` records (as the live backend wrote them)
     and the archive of every record (as archive_retained saves them)."""
     sequence = sequence_for(case)
-    program = compile_program(sequence, LIMITS)
+    # A run recorded before runtime ABI v2: no LOAD line, so no load_line setting.
+    program = compile_program(sequence, LIMITS, SequencerProfile(load_line=0 if abi_v1 else 3))
     sim = simulate_sequence(sequence, LIMITS, FLAT, seed=seed)
     r = sim.readout
     volt = np.array([s.mode == StepMode.VOLTAGE for s in sequence.steps])[r["step_index"]]
@@ -99,6 +101,9 @@ def make_run(
         "runtime_build": "seq-v2",
         "clock_offset_s": CLOCK_OFFSET_S,
     }
+    if abi_v1:
+        del settings["load_line"]
+        settings["sequencer_abi"] = "oe-k2460-seq-v1"
     writer = RunFile.create(
         run_path,
         measurement_id=f"m-{case}",
@@ -267,13 +272,27 @@ def test_recovery_never_overwrites(tmp_path):
 def test_profile_round_trips_through_the_recorded_settings():
     profile = SequencerProfile(
         reading_s={0.1: 0.005, 1: 0.041},
-        marker_line=3,
+        marker_line=5,
         step_entry_s=0.002,
         start_on_lowest_range=False,
     )
     program = compile_program(sequence_for("pulse"), LIMITS, profile)
     assert SequencerProfile.from_settings(program.settings()) == profile
-    assert SequencerProfile.from_settings({}) == SequencerProfile()
+    # A run recorded without a load_line setting had no LOAD line.
+    assert SequencerProfile.from_settings({}) == SequencerProfile(load_line=0)
+
+
+def test_a_run_recorded_by_runtime_abi_v1_is_recovered(tmp_path):
+    run_path, archive, sim = make_run(tmp_path, abi_v1=True)
+    path, provenance = recover_run_file(run_path, archive)
+    assert provenance["replay_prediction"] == "completed"
+    assert len(read_run_file(path)["readout"]["t_s"]) == len(sim.readout["t_s"])
+
+
+def test_a_run_of_an_unknown_runtime_abi_is_refused(tmp_path):
+    run_path, archive, _ = make_run(tmp_path, equipment={"sequencer_abi": "oe-k2460-seq-v9"})
+    with pytest.raises(ValidationError, match="cannot be replayed"):
+        recover_run_file(run_path, archive)
 
 
 def test_cli_writes_beside_the_run(tmp_path, capsys):
