@@ -14,13 +14,14 @@ files beforehand and validate them ([Run sheets](run-sheets.md),
    close any notebook that uses it.
 3. Digital I/O (the DB-9 connector on the rear):
 
-   | Line | Signal | Direction | Meaning |
-   |---|---|---|---|
-   | 1 | READY | out | High while a run waits for a START edge (external start, or before a triggered pulse) |
-   | 2 | BUSY | out | High from the start of a run until the output is OFF |
-   | 3 | LOAD | out | High during every pulse or other non-rest step, low in rests and after the run |
-   | 4 | MARKER | out | Short pulse at the start of every step |
-   | 6 | START | in | Edge (rising by default) starts an external-start run or a triggered pulse |
+   | Line | DB-9 pin | Signal | Direction | Meaning |
+   |---|---|---|---|---|
+   | 1 | 1 | READY | out | High while a run waits for a START edge (external start, or before a triggered pulse) |
+   | 2 | 2 | BUSY | out | High from the start of a run until the output is OFF |
+   | 3 | 3 | LOAD | out | High during every pulse or other non-rest step, low in rests and after the run |
+   | 4 | 4 | MARKER | out | Short pulse at the start of every step |
+   | 6 | 8 | START | in | Edge (rising by default) starts an external-start run or a triggered pulse |
+   | - | 9 | ground | | Signal ground; pin 6 is line 5 and pin 7 is +5 V (Rev. C, 8-13), leave them unconnected |
 
 4. Check the connection; this only reads from the instrument:
 
