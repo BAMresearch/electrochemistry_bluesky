@@ -163,6 +163,7 @@ def pulse_train_sequence(
     fast_window_s: float = 0.5,
     interval_s: float = 0.1,
     rest_end_v: float | None = None,
+    trigger_each_pulse: bool = False,
     name: str = "",
 ) -> Sequence:
     """Rest, then {pulse, rest} x repeats, all pulses in one direction.
@@ -175,7 +176,15 @@ def pulse_train_sequence(
     when the voltage is below ``rest_end_v`` (discharge) or above it
     (charge); a reading equal to it does not stop the run. Earlier in
     the rest the voltage is still relaxing and is not tested.
+
+    ``trigger_each_pulse`` makes every pulse wait at 0 A for an edge on the
+    2460's START input (one beamline trigger per pulse + rest cycle): the 2460
+    times the pulse and the rest, checks ``rest_end_v`` at the end of the rest,
+    then waits. The pre-rest is then sampled at ``interval_s`` only (no fast
+    window), which keeps the trigger-model budget of 63 blocks.
     """
+    if not isinstance(trigger_each_pulse, bool):
+        raise ValidationError("trigger_each_pulse must be bool")
     number(current_a, "current_a")
     if current_a == 0:
         raise ValidationError("current_a must be nonzero")
@@ -201,8 +210,11 @@ def pulse_train_sequence(
         v_min=v_min,
         v_max=v_max,
         on_cutoff=CutoffAction.STOP,
+        wait_trigger=trigger_each_pulse,
     )
-    pre_rest = rest_step(pre_rest_s, sampling(pre_rest_s))
+    pre_rest = rest_step(
+        pre_rest_s, Sampling(interval_s) if trigger_each_pulse else sampling(pre_rest_s)
+    )
     if rest_end_v is None:
         return Sequence(
             (pre_rest, pulse, rest_step(rest_s, sampling(rest_s))), RepeatBlock(1, 2, repeats), name

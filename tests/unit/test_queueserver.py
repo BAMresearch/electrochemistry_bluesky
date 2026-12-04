@@ -65,6 +65,20 @@ def test_a_hardware_session_must_name_the_serial_number(session, serial):
         Session(**{**vars(hardware(session)), "serial": serial})
 
 
+def test_start_edge_reaches_the_backend(session, monkeypatch):
+    import keithley2460_ophyd.sequence_backend as module
+
+    from electrochemistry_bluesky.queueserver import make_backend
+
+    seen = {}
+    monkeypatch.setattr(module, "k2460_sequence_backend", lambda *a, **k: seen.update(k))
+    make_backend(Session(**{**vars(hardware(session)), "start_edge": "falling"}))
+    assert seen["start_edge"] == "falling"
+    assert hardware(session).start_edge == "rising"
+    with pytest.raises(ValidationError, match="start_edge"):
+        Session(**{**vars(hardware(session)), "start_edge": "both"})
+
+
 def test_example_sessions_parse():
     sim = load_session(QSERVER / "session-simulator.toml")
     assert sim.backend == "simulator" and not sim.hardware

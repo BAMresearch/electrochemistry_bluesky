@@ -16,10 +16,11 @@ files beforehand and validate them ([Run sheets](run-sheets.md),
 
    | Line | Signal | Direction | Meaning |
    |---|---|---|---|
-   | 1 | READY | out | High while an external-start run waits for START |
+   | 1 | READY | out | High while a run waits for a START edge (external start, or before a triggered pulse) |
    | 2 | BUSY | out | High from the start of a run until the output is OFF |
+   | 3 | LOAD | out | High during every pulse or other non-rest step, low in rests and after the run |
    | 4 | MARKER | out | Short pulse at the start of every step |
-   | 6 | START | in | Rising edge starts an external-start run |
+   | 6 | START | in | Edge (rising by default) starts an external-start run or a triggered pulse |
 
 4. Check the connection; this only reads from the instrument:
 

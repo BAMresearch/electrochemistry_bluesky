@@ -635,3 +635,46 @@ def test_direction_notes_name_the_meaning():
     row = {"start_with": "sodiation", "cv_after": "charge", "notes": "sodiation"}
     assert direction_notes(row, SODIUM) == ["start_with: sodiation = discharge"]
     assert direction_notes(row, {}) == []
+
+
+def test_trigger_each_pulse_column(tmp_path):
+    from electrochemistry_bluesky.run_sheet import write_run_sheet
+
+    limits = SafetyLimits(-3, 3, 0.03, 1e6, 10**6)
+    row = dict(
+        protocol="pulse_train",
+        current_a=-6e-3,
+        pulse_s=7.5,
+        rest_s=120,
+        repeats=40,
+        interval_s=0.1,
+        rest_end_v=0.005,
+    )
+    path = tmp_path / "trigger.xlsx"
+    write_run_sheet(
+        path,
+        [
+            dict(row, measurement_id="gated", trigger_each_pulse="yes"),
+            dict(row, measurement_id="plain", trigger_each_pulse="no"),
+            dict(row, measurement_id="blank"),
+        ],
+    )
+    runs = load_run_sheet(path, limits)
+    assert [s.wait_trigger for s in runs["gated"].sequence.steps] == [False, True, False, False]
+    assert not any(s.wait_trigger for s in runs["plain"].sequence.steps)
+    assert runs["blank"].sequence == runs["plain"].sequence
+    assert runs["gated"].start_mode == "immediate"
+    bad = [
+        dict(row, measurement_id="maybe", trigger_each_pulse="maybe"),
+        dict(
+            measurement_id="rest",
+            protocol="rest",
+            rest_s=60,
+            trigger_each_pulse="yes",
+        ),
+    ]
+    write_run_sheet(path, bad, overwrite=True)
+    with pytest.raises(ValidationError) as error:
+        load_run_sheet(path, limits)
+    assert "trigger_each_pulse: must be yes, no or blank" in str(error.value)
+    assert "trigger_each_pulse: only for pulse_train" in str(error.value)

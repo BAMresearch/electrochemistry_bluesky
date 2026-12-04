@@ -2,7 +2,7 @@
 
 import json
 import math
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 from keithley2460_ophyd import (
@@ -23,6 +23,7 @@ from keithley2460_ophyd import (
     validate,
 )
 from keithley2460_ophyd.exceptions import ValidationError
+from keithley2460_ophyd.sequencer import compile_program
 
 from electrochemistry_bluesky import (
     bipolar_pulse_sequence,
@@ -286,6 +287,43 @@ def test_pulse_train_ends_on_the_relaxed_voltage():
         pulse_train_sequence(-6e-3, 1, 5, rest_s=2, rest_end_v=0.005)
     with pytest.raises(ValidationError, match="interval_s must be at most 1 s"):
         pulse_train_sequence(-6e-3, 1, 5, rest_s=60, interval_s=2, rest_end_v=0.005)
+
+
+@pytest.mark.parametrize(("rate_ma_g", "pulse_s"), [(200, 120), (800, 30), (3200, 7.5)])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_a_trigger_gated_beamtime_train_fits_the_2460(rate_ma_g, pulse_s, sign):
+    # The beamtime rows (bench/b5_sheets.py, 1.78 mg hard carbon) with one
+    # beamline trigger per pulse + rest cycle.
+    current = sign * rate_ma_g * 1e-3 * 1.78e-3
+    guard = {"v_max": 2.9} if sign > 0 else {"v_min": -2.9}
+    end_v = 1.0 if sign > 0 else 0.005
+    session = limits(v_min_abs=-3, v_max_abs=3, i_max_abs=0.006)
+    plain = pulse_train_sequence(
+        current, pulse_s, 40, rest_s=120, rest_end_v=end_v, interval_s=0.1, **guard
+    )
+    gated = pulse_train_sequence(
+        current,
+        pulse_s,
+        40,
+        rest_s=120,
+        rest_end_v=end_v,
+        interval_s=0.1,
+        trigger_each_pulse=True,
+        **guard,
+    )
+    assert [s.wait_trigger for s in gated.steps] == [False, True, False, False]
+    assert gated.steps[0].sampling == Sampling(0.1)  # one-phase pre-rest
+    assert gated.steps[1:] == tuple(
+        replace(s, wait_trigger=i == 0) for i, s in enumerate(plain.steps[1:])
+    )
+    assert len(compile_program(plain, session).blocks) == 63
+    assert len(compile_program(gated, session).blocks) == 59
+    assert len(compile_program(gated, session, external_start=True).blocks) == 61
+
+
+def test_trigger_each_pulse_must_be_bool():
+    with pytest.raises(ValidationError, match="trigger_each_pulse must be bool"):
+        pulse_train_sequence(1e-3, 1, 2, trigger_each_pulse=1)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("start", ["charge", "discharge"])

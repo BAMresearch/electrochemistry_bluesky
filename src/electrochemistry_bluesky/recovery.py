@@ -37,6 +37,8 @@ from keithley2460_ophyd.sequencer import Replayer, SequencerProfile, compile_pro
 from .run_file import READOUT_FIELDS, RunFile, read_run_file, repair_run_file
 
 RECOVERABLE = ("incomplete", "error", "aborted")
+# ABI v2 added the LOAD line and trigger-gated steps; a v1 program compiles to the same blocks.
+_REPLAYABLE_ABIS = ("oe-k2460-seq-v1", "oe-k2460-seq-v2")
 RAW_FIELDS = ("seconds", "fraction", "reading", "source", "status", "source_status")
 # Saved and replayed times of the same records. The time origin is a float64
 # epoch (resolution ~0.24 us), so this is tight, yet far below any sample spacing.
@@ -111,7 +113,15 @@ def recover_run_file(
         SequencerProfile.from_settings(equipment),
         external_start=bool(equipment["external_start"]),
     )
-    differ = sorted(k for k, v in program.settings().items() if equipment.get(k) != v)
+    # Runs recorded by runtime ABI v1 had no LOAD line; v2 replays them unchanged.
+    recorded = {"load_line": 0, **equipment}
+    _require(
+        recorded.get("sequencer_abi") in _REPLAYABLE_ABIS,
+        f"runtime ABI {recorded.get('sequencer_abi')!r} cannot be replayed here",
+    )
+    differ = sorted(
+        k for k, v in program.settings().items() if k != "sequencer_abi" and recorded.get(k) != v
+    )
     _require(not differ, f"the recompiled program differs from the run's settings: {differ}")
 
     raw, metadata = _load_archive(archive)

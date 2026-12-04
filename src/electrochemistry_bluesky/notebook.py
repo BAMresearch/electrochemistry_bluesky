@@ -13,7 +13,13 @@ import nbformat
 import plotly.graph_objects as go  # type: ignore[import-untyped]
 from keithley2460_ophyd.backend import SequenceRequest
 from keithley2460_ophyd.exceptions import ValidationError
-from keithley2460_ophyd.models import SafetyLimits, expanded, expected_records, nominal_duration_s
+from keithley2460_ophyd.models import (
+    SafetyLimits,
+    expanded,
+    expected_records,
+    nominal_duration_s,
+    trigger_waits,
+)
 
 from .callbacks import sequence_figure
 from .run_sheet import RunRequest, check_directions, direction_notes, load_run_sheet
@@ -37,7 +43,9 @@ def run_summary(request: SequenceRequest, directions: Mapping[str, str] | None =
         f"notes: {getattr(request, 'notes', None) or ''}",
         f"start_mode: {request.start_mode}",
         f"expanded steps: {len(expanded(request.sequence))}",
-        f"nominal duration (h:mm:ss): {hours}:{minutes:02d}:{seconds:02d}",
+        f"nominal duration (h:mm:ss): {hours}:{minutes:02d}:{seconds:02d}"
+        + (" plus the trigger waits" if trigger_waits(request.sequence) else ""),
+        f"START trigger waits (one per pulse): {trigger_waits(request.sequence)}",
         f"expected records (upper bound before cutoffs): {expected_records(request.sequence)}",
         "Safety limits (V, A, s, records):",
         *(f"  {key}: {value}" for key, value in asdict(request.limits).items()),

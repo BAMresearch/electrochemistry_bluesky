@@ -29,6 +29,9 @@ belong in the sheet. Limits, wiring and the instrument belong in the
   ([Direction words](sessions.md#direction-words)).
 - `start_mode`: `immediate`, or `external` to wait for a START pulse on the
   2460's digital input (see [At the instrument](operation.md#external-start)).
+- `trigger_each_pulse` (`pulse_train` only): `yes` makes every pulse wait for a
+  START edge (see [One trigger per pulse](#one-trigger-per-pulse)). Blank or
+  `no`: the 2460 runs the whole train on its own clock.
 - Sampling: each step samples every `fast_interval_s` (default 6 ms for pulses)
   for its first `fast_window_s`, then every `interval_s`.
 
@@ -59,6 +62,30 @@ excursion of the loaded voltage. For long rests only near the end, use two
 rows: one with short rests and an earlier `rest_end_v`, then one with long
 rests and the final `rest_end_v` (`cell01-dis-pulse` above ends at 5 mV after a
 5 min rest). The queue goes on to the next row after such a stop.
+
+## One trigger per pulse
+
+For measurements synchronised with another instrument (a beamline detector),
+a `pulse_train` row with `trigger_each_pulse` `yes` waits before every pulse
+for an edge on the 2460's START input (line 6):
+
+1. The run starts with the pre-rest at 0 A (output on), then waits.
+2. On the edge the pulse starts (within a few ms) and lasts `pulse_s`. The
+   LOAD line (line 3) is high during the pulse.
+3. The rest follows on the 2460's own timing, `rest_end_v` is checked in its
+   last second, and the 2460 waits at 0 A for the next edge.
+
+The 2460 times the pulse and the rest itself, so only the pulse start depends
+on the trigger. It reacts only to edges that arrive while it waits; earlier
+edges are ignored, and that cycle starts at the edge after them. Send the
+triggers at least `pulse_s` + `rest_s` + about 1 s apart. The wait is not
+sampled and has no time limit: stop the run from the queue if the triggers stop
+coming. The run's planned duration does not include the waits.
+
+Use `start_mode` `immediate`. With `external`, one edge starts the pre-rest and
+the next edge the first pulse. The pre-rest of such a row is sampled at
+`interval_s` only, so the row fits the 2460 (59 blocks for the beamtime pulse
+rows, 61 with an external start).
 
 ## How much fits in one run
 
