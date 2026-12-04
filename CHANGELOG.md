@@ -2,6 +2,24 @@
 
 <!-- version list -->
 
+## v0.4.0 (2026-12-04)
+
+### Build System
+
+- Require keithley2460-ophyd 0.3 (LOAD line, trigger-gated steps)
+  ([`50c8158`](https://github.com/BAMresearch/electrochemistry_bluesky/commit/50c8158902046032929f01ec916037c931341292))
+
+### Documentation
+
+- DB-9 pins in the wiring table (START is pin 8)
+  ([`ae64d4c`](https://github.com/BAMresearch/electrochemistry_bluesky/commit/ae64d4c57f2cd26c26b243222a3bba9c3ef2fcab))
+
+### Features
+
+- One START trigger per pulse, START edge in the session
+  ([`4d514e7`](https://github.com/BAMresearch/electrochemistry_bluesky/commit/4d514e737e1f4aeaea638fedfa39816b7b954681))
+
+
 ## v0.3.0 (2026-11-26)
 
 ### Features
