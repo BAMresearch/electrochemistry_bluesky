@@ -188,3 +188,50 @@ def test_run_sequence_end_to_end(backend, instrument, limits, tmp_path):
 
 def configured(instrument):
     return [c for c in instrument.sent if "oe_seq_configure" in c]
+
+
+@pytest.mark.parametrize("fail_run", [False, True])
+def test_end_status_transport_failure_preserves_result(
+    instrument, clock, limits, tmp_path, fail_run
+):
+    from bluesky.utils import FailedStatus
+
+    from electrochemistry_bluesky.callbacks import RunFileWriter
+    from electrochemistry_bluesky.run_file import read_run_file
+
+    class Backend(Keithley2460SequenceBackend):
+        calls = 0
+
+        def instrument_status(self):
+            self.calls += 1
+            if self.calls == 2:
+                instrument.fail_on = "smu.measure.sense"
+            return super().instrument_status()
+
+        def kickoff(self):
+            if fail_run:
+                raise ValueError("original kickoff failure")
+            return super().kickoff()
+
+    b = Backend(instrument, terminals="front", expected_serial_number=SERIAL, wall_clock=clock)
+    request = pulse_request(limits)
+    _, rows = instrument_records(request.sequence, limits)
+    instrument.instant = (rows, "end")
+    flyer = SequenceFlyer(b, name="k2460", poll_period_s=0.001)
+    re = RunEngine({}, call_returns_result=True)
+    writer = RunFileWriter(tmp_path)
+    re.subscribe(writer)
+    if fail_run:
+        with pytest.raises(FailedStatus) as error:
+            re(run_sequence(flyer, request))
+        assert isinstance(error.value.__cause__, ValueError)
+        assert str(error.value.__cause__) == "original kickoff failure"
+    else:
+        assert re(run_sequence(flyer, request)).plan_result == "completed"
+    saved = read_run_file(writer.path)
+    assert saved["run"]["outcome"] == ("error" if fail_run else "completed")
+    assert list(saved["instrument"]["baseline"]["phase"]) == ["start", "end"]
+    assert saved["instrument"]["baseline"]["k2460_records"][-1] == -1
+    assert not instrument.connected and not flyer._is_staged
+    assert instrument.g.src.output == "smu.OFF"
+    assert b.calls == 2

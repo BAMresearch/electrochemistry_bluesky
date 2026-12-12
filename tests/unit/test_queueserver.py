@@ -301,6 +301,7 @@ def test_permissions_allow_only_the_sequencer_plans():
     groups = yaml.safe_load((QSERVER / "startup" / "user_group_permissions.yaml").read_text())
     for group in groups["user_groups"].values():
         assert group["allowed_plans"] == [
+            "count",
             "run_from_sheet",
             "recover_sequencer",
             "archive_retained",

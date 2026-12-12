@@ -153,10 +153,17 @@ class RunFileWriter(_SequenceCallback):
                 extra={k: _jsonable(v) for k, v in metadata.items() if k not in _START_KEYS},
                 session=metadata.get("session") or self.session,
                 provenance=_provenance(metadata),
+                instrument_name=metadata.get("instrument_device_name", "k2460"),
             )
         except BaseException:
             self._close()
             raise
+
+    def descriptor(self, doc: EventDescriptor) -> None:
+        super().descriptor(doc)
+        if self._file is not None and doc["run_start"] == self._uid and doc["name"] == "baseline":
+            for configuration in doc["configuration"].values():
+                self._file.set_instrument_configuration(configuration["data"])
 
     def event_page(self, doc: EventPage) -> EventPage:
         if self._file is None:
@@ -164,7 +171,12 @@ class RunFileWriter(_SequenceCallback):
         try:
             stream = self._streams.get(doc["descriptor"])
             data = doc["data"]
-            if stream == "readout":
+            if stream == "baseline":
+                for index, timestamp in enumerate(doc["time"]):
+                    self._file.append_baseline(
+                        {key: values[index] for key, values in data.items()}, float(timestamp)
+                    )
+            elif stream == "readout":
                 if len(doc["time"]) and not self._origin_set:
                     # Bluesky 1.15.1 recomposes collect events without their envelope
                     # time. Field timestamps retain the acquisition UTC anchor.

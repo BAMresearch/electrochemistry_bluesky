@@ -40,6 +40,7 @@ repository = "https://github.com/BAMresearch/electrochemistry_bluesky"
 issues = "https://github.com/BAMresearch/electrochemistry_bluesky/issues"
 
 [project.scripts]
+oe-status = "electrochemistry_bluesky.status:main"
 oe-new-run = "electrochemistry_bluesky.notebook:main"
 oe-new-viewer = "electrochemistry_bluesky.notebook:view_main"
 oe-tiled = "electrochemistry_bluesky.tiled_store:serve_main"

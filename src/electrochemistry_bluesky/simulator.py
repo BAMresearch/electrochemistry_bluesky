@@ -312,6 +312,36 @@ class SimulatedSequenceBackend:
             self._auto_start()
             return self._state, self._state == DeviceState.RUNNING
 
+    def instrument_status(self) -> dict[str, str | int | bool]:
+        """Known simulator state; hardware-only settings are explicitly simulated."""
+        with self._lock:
+            self._check_connected()
+            state, output = self.inspect()
+            return {
+                "runtime_loaded": True,
+                "runtime_state": state.value,
+                "model_state": "simulated",
+                "model_block": -1,
+                "output_on": bool(output),
+                "output_off_highz": not output,
+                "records": self._record,
+                "acked": self._record,
+                "unread_records": 0,
+                "digio_states": "simulated",
+                "defbuffer1_n": -1,
+                "defbuffer2_n": -1,
+                "eventlog_count": -1,
+                "serial_number": "simulated",
+                "firmware": "simulated",
+                "source_func": "simulated",
+                "source_offmode": "simulated",
+                "measure_func": "simulated",
+                "measure_sense": "simulated",
+                "terminals": "simulated",
+                "digio_modes": "simulated",
+                "start_edge": "simulated",
+            }
+
     def equipment(self) -> dict[str, str | int | float | bool]:
         result: dict[str, str | int | float | bool] = {
             "backend": "simulator",

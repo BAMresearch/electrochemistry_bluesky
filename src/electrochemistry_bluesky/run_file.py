@@ -59,6 +59,7 @@ from typing import Any
 import h5py  # type: ignore[import-untyped]
 import numpy as np
 from keithley2460_ophyd.exceptions import ValidationError
+from keithley2460_ophyd.flyer import INSTRUMENT_CONFIGURATION_FIELDS, INSTRUMENT_READ_FIELDS
 from keithley2460_ophyd.models import (
     SafetyLimits,
     Sequence,
@@ -347,6 +348,7 @@ class RunFile:
         sample: Mapping[str, object] | None = None,
         session: Mapping[str, object] | None = None,
         provenance: Mapping[str, object] | None = None,
+        instrument_name: str = "k2460",
     ) -> "RunFile":
         """Create exclusively a v2 file; validate all metadata before creating the path.
 
@@ -358,6 +360,7 @@ class RunFile:
         value out. Optional sample ID and notes are stored as empty strings when
         absent. Sequence safety validation and hardware approval belong to the caller.
         """
+        _name(instrument_name, "instrument")
         _text(measurement_id, "measurement_id")
         if not measurement_id.strip():
             raise ValidationError("measurement_id must be nonempty")
@@ -388,6 +391,7 @@ class RunFile:
         file = h5py.File(path, "x", libver=_LIBVER)
         try:
             _write_v2(file, created_utc, items, equipment_values)
+            _create_instrument_observations(file, instrument_name)
             # SWMR forbids creating objects from here on; everything exists now.
             file.swmr_mode = True
             file.flush()
@@ -443,6 +447,29 @@ class RunFile:
             "detail": [_text(detail, "detail")],
         }
         self._append(self.layout.events, values)
+
+    def append_baseline(self, data: Mapping[str, Any], timestamp: float) -> None:
+        """Append one ordinary Bluesky baseline reading to precreated SWMR datasets."""
+        self._writable()
+        group = self._file["entry/instrument/baseline"]
+        index = len(group["time"])
+        values = {**data, "time": timestamp, "phase": "start" if index == 0 else "end"}
+        if set(values) != set(group):
+            raise ValidationError("baseline fields differ from the run's instrument fields")
+        for key, value in values.items():
+            group[key].resize((index + 1,))
+            group[key][index] = value
+        self._file.flush()
+
+    def set_instrument_configuration(self, data: Mapping[str, Any]) -> None:
+        """Store the configuration captured in the baseline descriptor."""
+        self._writable()
+        group = self._file["entry/instrument/configuration"]
+        if set(data) != set(group):
+            raise ValidationError("configuration fields differ from the run's instrument fields")
+        for key, value in data.items():
+            group[key][()] = value
+        self._file.flush()
 
     def set_time_origin(self, epoch_s: float) -> None:
         """Set the UTC anchor for relative readout times exactly once."""
@@ -573,6 +600,48 @@ def _write_v2(
         dataset.attrs["description"] = description
 
 
+def _create_instrument_observations(file: Any, device: str) -> None:
+    for kind, specs, descriptions in (
+        ("baseline", INSTRUMENT_READ_FIELDS, fields.BASELINE),
+        (
+            "configuration",
+            {
+                **INSTRUMENT_CONFIGURATION_FIELDS,
+                "backend": ("string", "", ""),
+                "poll_period_s": ("number", "", -1),
+                "chunk_records": ("integer", "", -1),
+            },
+            fields.CONFIGURATION,
+        ),
+    ):
+        group = _group(
+            file,
+            f"entry/instrument/{kind}",
+            "NXcollection",
+            f"Instrument {kind} captured through ophyd",
+        )
+        for key, spec in specs.items():
+            dtype = {"string": _STR, "integer": "i8", "boolean": "?", "number": "f8"}[spec[0]]
+            if kind == "baseline":
+                dataset = group.create_dataset(
+                    f"{device}_{key}", shape=(0,), maxshape=(None,), chunks=(2,), dtype=dtype
+                )
+            else:
+                dataset = group.create_dataset(f"{device}_{key}", data=spec[2], dtype=dtype)
+            dataset.attrs.update(
+                description=descriptions[key], units="s" if key == "poll_period_s" else ""
+            )
+        if kind == "baseline":
+            for key, dtype, description, units in (
+                ("time", "f8", "UTC Unix timestamp of the baseline reading", "s"),
+                ("phase", _STR, "start or end of the sequence run", ""),
+            ):
+                dataset = group.create_dataset(
+                    key, shape=(0,), maxshape=(None,), chunks=(2,), dtype=dtype
+                )
+                dataset.attrs.update(description=description, units=units)
+
+
 def _plain(value: Any) -> Any:
     if isinstance(value, bytes):
         return value.decode("utf-8")
@@ -601,7 +670,9 @@ def _flat(group: Any) -> dict[str, Any]:
 def _instrument(group: Any) -> dict[str, Any]:
     """The flat equipment dict back from ``/entry/instrument``'s groups."""
     result: dict[str, Any] = {}
-    for sub in group.values():
+    for name, sub in group.items():
+        if name in ("baseline", "configuration"):
+            continue
         prefix = _plain(sub.attrs.get("key_prefix", ""))
         for name, value in _flat(sub).items():
             result[f"{prefix}{name}"] = value
@@ -663,6 +734,15 @@ def read_run_file(path: _Path) -> dict[str, Any]:
             }
         else:
             result = _read_v2(file)
+        instrument = file.get("entry/instrument")
+        result["instrument"] = {
+            "baseline": _whole_records(_flat(instrument["baseline"]))
+            if instrument is not None and "baseline" in instrument
+            else {},
+            "configuration": _flat(instrument["configuration"])
+            if instrument is not None and "configuration" in instrument
+            else {},
+        }
         readout, events = file[layout.readout], file[layout.events]
         result["readout"] = _whole_records({name: readout[name][:] for name in READOUT_FIELDS})
         result["events"] = _whole_records(

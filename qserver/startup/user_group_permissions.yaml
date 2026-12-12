@@ -2,6 +2,7 @@
 user_groups:
   root:
     allowed_plans:
+      - "count"
       - "run_from_sheet"
       - "recover_sequencer"
       - "archive_retained"
@@ -16,6 +17,7 @@ user_groups:
       - null
   primary:
     allowed_plans:
+      - "count"
       - "run_from_sheet"
       - "recover_sequencer"
       - "archive_retained"

@@ -123,6 +123,14 @@ def test_runs_are_kept_in_a_persistent_local_store_beside_the_run_files(session)
         np.testing.assert_allclose(np.asarray(readout["t_s"]), saved["readout"]["t_s"])
         np.testing.assert_allclose(np.asarray(readout["voltage_v"]), saved["readout"]["voltage_v"])
         assert "sequence_events" in run
+        baseline = run["baseline"].read().sortby("time")
+        for key in saved["instrument"]["baseline"]:
+            if key not in ("phase", "time"):
+                assert list(baseline[key]) == list(saved["instrument"]["baseline"][key])
+        assert (
+            run["baseline"].metadata["configuration"]["k2460"]["data"]
+            == saved["instrument"]["configuration"]
+        )
         # Generic viewers plot the hinted fields: voltage and current of the readout only.
         assert run["readout"].metadata["hints"] == {"k2460": {"fields": ["voltage_v", "current_a"]}}
         assert run["sequence_events"].metadata["hints"] == {"k2460": {"fields": []}}
@@ -601,5 +609,26 @@ def test_a_store_with_duckdb_tables_stays_readable(tmp_path):
             return table.data_sources()[0].assets[0].data_uri.split(":")[0]
 
         assert (scheme(old_uid), scheme(new.start_doc["uid"])) == ("duckdb", "sqlite")
+    finally:
+        store.close()
+
+
+def test_stock_count_reaches_tiled_without_a_run_file(session):
+    from bluesky.plans import count
+
+    namespace = build_namespace(session)
+    store = namespace["tiled_store"]
+    try:
+        (uid,) = namespace["RE"](count([namespace["k2460"]]))
+        store.callback.close()
+        run = store.client[uid]
+        assert run.metadata["start"]["plan_name"] == "count"
+        from electrochemistry_bluesky.status import latest_status
+
+        assert latest_status(store.client)["uid"] == uid
+        assert run["primary"].read().sizes["time"] == 1
+        assert bool(run["primary"].read()["k2460_runtime_loaded"].values[0])
+        assert not list(session.data_dir.glob("*.h5"))
+        assert "baseline" not in run
     finally:
         store.close()
