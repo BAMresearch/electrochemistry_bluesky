@@ -327,7 +327,6 @@ class SimulatedSequenceBackend:
                 "records": self._record,
                 "acked": self._record,
                 "unread_records": 0,
-                "digio_states": "simulated",
                 "defbuffer1_n": -1,
                 "defbuffer2_n": -1,
                 "eventlog_count": -1,

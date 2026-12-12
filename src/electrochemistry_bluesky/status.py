@@ -65,7 +65,7 @@ def refresh_status(address: str, *, api: Any = None, timeout_s: float = 30.0) ->
                         raise ValidationError("status count produced no unique run uid")
                     return str(uids[0])
             time.sleep(0.1)
-        raise TimeoutError("status count did not finish within 30 s")
+        raise TimeoutError(f"status count did not finish within {timeout_s:g} s")
     finally:
         if api is None:
             manager.close()
@@ -111,12 +111,38 @@ def latest_status(catalog: Any, *, run_uid: str | None = None) -> dict[str, Any]
         if not keys or len(table["time"]) == 0:
             continue
         times = np.asarray(table["time"]).tolist()
-        index = max(range(len(times)), key=times.__getitem__)
+        ok = (
+            [bool(v) for v in np.asarray(table["k2460_read_ok"]).tolist()]
+            if "k2460_read_ok" in table
+            else [True] * len(times)
+        )
+        # A failed end read leaves a placeholder (read_ok false): show the newest
+        # real reading and say that a later read failed.
+        valid = [i for i in range(len(times)) if ok[i]]
+        if not valid:
+            continue
+        index = max(valid, key=times.__getitem__)
+        failed = [times[i] for i in range(len(times)) if not ok[i] and times[i] > times[index]]
         data = {key.removeprefix("k2460_"): np.asarray(table[key])[index].item() for key in keys}
         phase = ""
         if stream_name == "baseline":
-            phase = "end" if len(times) > 1 else "start"
-        return {"uid": uid, "plan": plan, "phase": phase, "time": float(times[index]), "data": data}
+            phase = "start" if times[index] == min(times) else "end"
+        configuration = (
+            getattr(run[stream_name], "metadata", {}).get("configuration", {}).get("k2460", {})
+        )
+        settings = {
+            key.removeprefix("k2460_"): value
+            for key, value in configuration.get("data", {}).items()
+        }
+        return {
+            "uid": uid,
+            "plan": plan,
+            "phase": phase,
+            "time": float(times[index]),
+            "data": data,
+            "settings": settings,
+            "failed_read_time": max(failed) if failed else None,
+        }
     raise ValidationError("no k2460 instrument reading in Tiled")
 
 
@@ -135,11 +161,31 @@ def format_status(reading: Mapping[str, Any]) -> str:
             "defbuffer2_n",
             "eventlog_count",
         ),
-        "lines": ("digio_states",),
     }
+    settings = reading.get("settings", {})
+    setting_keys = (
+        "source_func",
+        "source_offmode",
+        "measure_func",
+        "measure_sense",
+        "terminals",
+        "digio_modes",
+        "start_edge",
+        "serial_number",
+        "firmware",
+    )
+    warning = []
+    if reading.get("failed_read_time") is not None:
+        warning = [
+            f"WARNING: a later status read failed ({time.time() - reading['failed_read_time']:.1f}"
+            " s ago); this is the newest successful reading"
+        ]
     return "\n".join(
         [
             title.strip(),
+            *warning,
+            "settings: "
+            + ", ".join(f"{key}={settings.get(key, 'unknown')}" for key in setting_keys),
             *(
                 f"{name}: " + ", ".join(f"{key}={data.get(key, 'unknown')}" for key in keys)
                 for name, keys in groups.items()

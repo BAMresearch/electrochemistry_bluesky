@@ -14,6 +14,9 @@ class Stream:
         self.rows = {
             key: np.array([row[key] for row in rows]) for key in rows[0] if key != "seq_num"
         }
+        self.metadata = {
+            "configuration": {"k2460": {"data": {"k2460_source_offmode": "smu.OFFMODE_HIGHZ"}}}
+        }
 
     def read(self):
         return self.rows
@@ -52,7 +55,23 @@ def test_latest_reading_uses_timestamp_and_describes_its_origin(plan):
     assert reading["phase"] == ("end" if plan == "run_sequence" else "")
     output = status.format_status(reading)
     assert "run | " + plan in output and "age " in output
-    assert all(group + ":" in output for group in ("output", "runtime", "data", "lines"))
+    assert all(group + ":" in output for group in ("output", "runtime", "data", "settings"))
+    assert "source_offmode=smu.OFFMODE_HIGHZ" in output and "WARNING" not in output
+
+
+def test_failed_end_read_placeholder_is_not_shown_as_state():
+    run = Run(
+        "run_sequence",
+        "baseline",
+        [
+            {"time": 200.0, "k2460_read_ok": False, "k2460_output_on": False, "k2460_records": -1},
+            {"time": 100.0, "k2460_read_ok": True, "k2460_output_on": False, "k2460_records": 0},
+        ],
+    )
+    reading = status.latest_status(Catalog(run=run))
+    assert reading["data"]["records"] == 0 and reading["phase"] == "start"
+    assert reading["failed_read_time"] == 200.0
+    assert "WARNING: a later status read failed" in status.format_status(reading)
 
 
 class Manager:

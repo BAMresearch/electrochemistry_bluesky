@@ -292,6 +292,7 @@ def check_sample(table: object) -> dict[str, str | int | float | bool]:
 
 # Additive v2 instrument observations; -1/empty text denote unavailable facts.
 BASELINE = {
+    "read_ok": "false when the reading is a placeholder for a failed status read",
     "runtime_loaded": "whether the packaged sequencer status function exists",
     "runtime_state": "sequencer runtime state, or none without a runtime",
     "model_state": "instrument trigger-model state",
@@ -301,7 +302,6 @@ BASELINE = {
     "records": "records retained by the sequencer",
     "acked": "records acknowledged to the sequencer",
     "unread_records": "records minus acknowledged records; -1 if unknown",
-    "digio_states": "digital line states, lines 1 through 6",
     "defbuffer1_n": "records in the front-panel defbuffer1",
     "defbuffer2_n": "records in the front-panel defbuffer2",
     "eventlog_count": "event-log count (entries are not consumed)",

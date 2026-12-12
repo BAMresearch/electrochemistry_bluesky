@@ -3,6 +3,7 @@
 # mypy: disable-error-code="no-untyped-call"
 
 import logging
+import time
 from collections.abc import Generator, Mapping
 from typing import Any
 
@@ -42,8 +43,6 @@ class _BaselineReadable:
         return self.flyer.describe_configuration()
 
     def read(self) -> Any:
-        import time
-
         is_start = not self._started
         self._started = True
         try:

@@ -65,7 +65,10 @@ This uses the worker's staged connection, changes no instrument settings and
 creates a Tiled run without an HDF5 file. The manager refuses it while busy.
 
 `oe-status --session session.toml` (or `OE_SESSION`) prints the latest reading
-from the session's Tiled store, including its run, phase and age. It needs only
+from the session's Tiled store, including its run, phase, age and the
+instrument settings (off mode, terminals, sense, line modes, START edge). If a
+later read failed (`read_ok` false), it shows the newest real reading and a
+warning. It needs only
 read access to Tiled. With `--refresh`, it first executes that `count` through
 the idle manager and waits for its Tiled reading. Use `--zmq` or
 `QSERVER_ZMQ_CONTROL_ADDRESS` for a remote manager; the default is
