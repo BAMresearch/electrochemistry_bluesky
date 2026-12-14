@@ -185,7 +185,12 @@ def format_status(reading: Mapping[str, Any]) -> str:
             title.strip(),
             *warning,
             "settings: "
-            + ", ".join(f"{key}={settings.get(key, 'unknown')}" for key in setting_keys),
+            + ", ".join(
+                # Sense belongs to the active measure function (current, between runs).
+                f"{key}={settings.get(key, 'unknown')}"
+                + (" (active measure function)" if key == "measure_sense" else "")
+                for key in setting_keys
+            ),
             *(
                 f"{name}: " + ", ".join(f"{key}={data.get(key, 'unknown')}" for key in keys)
                 for name, keys in groups.items()

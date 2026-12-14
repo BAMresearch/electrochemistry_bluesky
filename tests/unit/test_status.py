@@ -15,7 +15,14 @@ class Stream:
             key: np.array([row[key] for row in rows]) for key in rows[0] if key != "seq_num"
         }
         self.metadata = {
-            "configuration": {"k2460": {"data": {"k2460_source_offmode": "smu.OFFMODE_HIGHZ"}}}
+            "configuration": {
+                "k2460": {
+                    "data": {
+                        "k2460_source_offmode": "smu.OFFMODE_HIGHZ",
+                        "k2460_measure_sense": "smu.SENSE_2WIRE",
+                    }
+                }
+            }
         }
 
     def read(self):
@@ -57,6 +64,7 @@ def test_latest_reading_uses_timestamp_and_describes_its_origin(plan):
     assert "run | " + plan in output and "age " in output
     assert all(group + ":" in output for group in ("output", "runtime", "data", "settings"))
     assert "source_offmode=smu.OFFMODE_HIGHZ" in output and "WARNING" not in output
+    assert "measure_sense=smu.SENSE_2WIRE (active measure function)" in output
 
 
 def test_failed_end_read_placeholder_is_not_shown_as_state():
