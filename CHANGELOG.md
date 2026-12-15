@@ -2,6 +2,27 @@
 
 <!-- version list -->
 
+## v0.5.0 (2026-12-15)
+
+### Bug Fixes
+
+- Oe-status labels measure_sense as the active function's; field texts
+  ([`6752b92`](https://github.com/BAMresearch/electrochemistry_bluesky/commit/6752b920a3e87cfd8f19b7ba87a4ac362b41450b))
+
+- Review of instrument status (brief 24)
+  ([`531eded`](https://github.com/BAMresearch/electrochemistry_bluesky/commit/531eded14537f9d9f0d5230c2c3cafd3d6a43664))
+
+### Build System
+
+- **deps**: Require keithley2460-ophyd 0.4 (instrument status)
+  ([`a207ddb`](https://github.com/BAMresearch/electrochemistry_bluesky/commit/a207ddbc0253d0b76401a84dbdb3e66147f54dd2))
+
+### Features
+
+- Instrument baseline in every run, status via count, oe-status
+  ([`b92744c`](https://github.com/BAMresearch/electrochemistry_bluesky/commit/b92744cfdc65764d21f79e62d0851a7cc8b647fc))
+
+
 ## v0.4.0 (2026-12-04)
 
 ### Build System
