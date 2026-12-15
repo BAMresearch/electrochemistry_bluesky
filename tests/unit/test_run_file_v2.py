@@ -332,3 +332,13 @@ def test_a_write_that_fails_after_creation_leaves_no_file(tmp_path, monkeypatch)
     with pytest.raises(OSError, match="disk full"):
         create(path)
     assert not path.exists()
+
+
+def test_old_files_without_instrument_observations_still_read(tmp_path):
+    old = tmp_path / "old-v2.h5"
+    create(old).close()
+    with h5py.File(old, "r+") as file:
+        del file["entry/instrument/baseline"]
+        del file["entry/instrument/configuration"]
+    assert read_run_file(old)["instrument"] == {"baseline": {}, "configuration": {}}
+    assert read_run_file(V1_FIXTURE)["instrument"] == {"baseline": {}, "configuration": {}}

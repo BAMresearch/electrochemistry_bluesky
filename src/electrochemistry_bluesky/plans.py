@@ -3,6 +3,7 @@
 # mypy: disable-error-code="no-untyped-call"
 
 import logging
+import time
 from collections.abc import Generator, Mapping
 from typing import Any
 
@@ -18,6 +19,51 @@ from keithley2460_ophyd.validation import positive
 from .run_sheet import RunRequest
 
 logger = logging.getLogger(__name__)
+
+
+class _BaselineReadable:
+    """Stock baseline device; only the final read degrades to explicit unknowns."""
+
+    def __init__(self, flyer: SequenceFlyer) -> None:
+        self.flyer = flyer
+        self.name = flyer.name
+        self.parent = flyer.parent
+        self._started = False
+
+    def trigger(self) -> Any:
+        return self.flyer.trigger()
+
+    def describe(self) -> Any:
+        return self.flyer.describe()
+
+    def read_configuration(self) -> Any:
+        return self.flyer.read_configuration()
+
+    def describe_configuration(self) -> Any:
+        return self.flyer.describe_configuration()
+
+    def read(self) -> Any:
+        is_start = not self._started
+        self._started = True
+        try:
+            result = self.flyer.read()
+        except Exception:
+            if is_start:
+                raise
+            logger.exception("Final instrument baseline read failed")
+            timestamp = time.time()
+            result = {
+                key: {
+                    "value": ""
+                    if spec["dtype"] == "string"
+                    else False
+                    if spec["dtype"] == "boolean"
+                    else -1,
+                    "timestamp": timestamp,
+                }
+                for key, spec in self.describe().items()
+            }
+        return result
 
 
 def run_sequence(
@@ -43,6 +89,7 @@ def run_sequence(
         "expected_records": expected_records(request.sequence),
         "nominal_duration_s": nominal_duration_s(request.sequence),
         "plan_name": "run_sequence",
+        "instrument_device_name": flyer.name,
         # For generic viewers: plot the readout against its time since start.
         "hints": {"dimensions": [[["t_s"], "readout"]]},
     }
@@ -91,7 +138,20 @@ def run_sequence(
         # bps.prepare waits for the returned Status before opening a run.
         yield from bps.prepare(flyer, request, wait=True)
         metadata["equipment"] = flyer.equipment
-        yield from bpp.run_wrapper(bpp.finalize_wrapper(body(), cleanup()), md=metadata)
+        baseline = bpp.baseline_wrapper(
+            bpp.run_wrapper(bpp.finalize_wrapper(body(), cleanup()), md=metadata),
+            [_BaselineReadable(flyer)],
+        )
+        # Bluesky 1.16 predeclares baseline before reading, which captures stale
+        # configuration. Let its normal save path describe after the first read.
+        yield from bpp.msg_mutator(
+            baseline,
+            lambda msg: (
+                None
+                if msg.command == "declare_stream" and msg.kwargs.get("name") == "baseline"
+                else msg
+            ),
+        )
         return flyer.outcome
 
     yield from bpp.stage_wrapper(staged(), [flyer])

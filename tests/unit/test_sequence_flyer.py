@@ -85,7 +85,8 @@ def test_full_bipolar_stream_matches_pure_simulation(seq_request):
     assert actual_events == expected.events
     assert len(set(readout[0]["data"]) & set(event_pages[0]["data"])) == 0
     descriptors = [d for n, d in docs if n == "descriptor"]
-    assert {d["name"] for d in descriptors} == {"readout", "sequence_events"}
+    assert {d["name"] for d in descriptors} == {"baseline", "readout", "sequence_events"}
+    descriptors = [d for d in descriptors if d["name"] == "readout"]
     assert descriptors[0]["data_keys"]["voltage_v"]["units"] == "V"
     assert descriptors[0]["data_keys"]["t_s"]["source"] == "sequence:t_s"
     assert backend.inspect() == (DeviceState.COMPLETE, False)
@@ -201,6 +202,7 @@ def test_runengine_abort_archives_partial_data_and_recovers(tmp_path, limits):
     assert not flyer.complete().success
     saved = read_run_file(writer.path)
     assert saved["run"]["outcome"] == "aborted"
+    assert list(saved["instrument"]["baseline"]["phase"]) == ["start", "end"]
     assert saved["events"]["kind"][-1] == "abort"
     abort_t = saved["events"]["t_s"][-1]
     retained = saved["readout"]["t_s"]
@@ -411,3 +413,81 @@ def test_aborted_drain_error_cannot_leave_completion_pending(seq_request):
         flyer.complete().wait(1)
     assert backend.inspect() == (DeviceState.ABORTED, False)
     flyer.unstage()
+
+
+@pytest.mark.parametrize("fail_end", [False, True])
+@pytest.mark.parametrize("fail_run", [False, True])
+def test_baseline_closes_run_without_masking_original_error(
+    seq_request, tmp_path, fail_run, fail_end, caplog
+):
+    from electrochemistry_bluesky.callbacks import RunFileWriter
+
+    class Backend(SimulatedSequenceBackend):
+        calls = 0
+
+        def instrument_status(self):
+            self.calls += 1
+            if self.calls == 2 and fail_end:
+                raise RuntimeError("end baseline unavailable")
+            return super().instrument_status()
+
+        def kickoff(self):
+            if fail_run:
+                raise ValueError("original kickoff failure")
+            super().kickoff()
+
+    backend = Backend(speed=math.inf)
+    flyer = SequenceFlyer(backend, name="k2460", poll_period_s=0.01)
+    re, docs = engine()
+    writer = RunFileWriter(tmp_path)
+    re.subscribe(writer)
+    if fail_run:
+        with pytest.raises(FailedStatus) as error:
+            re(run_sequence(flyer, seq_request))
+        assert isinstance(error.value.__cause__, ValueError)
+        assert str(error.value.__cause__) == "original kickoff failure"
+    else:
+        assert re(run_sequence(flyer, seq_request)).plan_result == "completed"
+    stop = next(d for n, d in docs if n == "stop")
+    assert stop["exit_status"] == ("fail" if fail_run else "success")
+    assert re.state == "idle"
+    descriptor = next(d for n, d in docs if n == "descriptor" and d["name"] == "baseline")
+    events = [d for n, d in docs if n == "event" and d["descriptor"] == descriptor["uid"]]
+    assert len(events) == 2 and backend.calls == 2
+    assert set(events[0]["data"]) == set(flyer.describe())
+    # The descriptor must capture the start reading, not the pre-read cache.
+    assert descriptor["configuration"]["k2460"]["data"]["k2460_serial_number"] == "simulated"
+    saved = read_run_file(writer.path)
+    assert list(saved["instrument"]["baseline"]["phase"]) == ["start", "end"]
+    assert saved["instrument"]["configuration"] == descriptor["configuration"]["k2460"]["data"]
+    for key in events[0]["data"]:
+        assert list(saved["instrument"]["baseline"][key]) == [e["data"][key] for e in events]
+    if fail_end:
+        assert events[-1]["data"]["k2460_records"] == -1
+        assert not events[-1]["data"]["k2460_output_off_highz"]
+        assert "Final instrument baseline read failed" in caplog.text
+
+
+def test_start_baseline_failure_prevents_kickoff(seq_request, tmp_path):
+    original = RuntimeError("start baseline unavailable")
+
+    class Backend(SimulatedSequenceBackend):
+        calls = 0
+
+        def instrument_status(self):
+            self.calls += 1
+            if self.calls == 1:
+                raise original
+            raise ValueError("different failure in end baseline")
+
+        def kickoff(self):
+            pytest.fail("must not arm after failed start baseline")
+
+    backend = Backend(speed=math.inf)
+    flyer = SequenceFlyer(backend, name="k2460")
+    re, docs = engine()
+    with pytest.raises(RuntimeError, match="start baseline unavailable") as error:
+        re(run_sequence(flyer, seq_request))
+    assert error.value is original
+    assert backend.inspect()[1] is False
+    assert next(d for n, d in docs if n == "stop")["exit_status"] == "fail"

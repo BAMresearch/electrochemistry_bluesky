@@ -288,3 +288,35 @@ def check_sample(table: object) -> dict[str, str | int | float | bool]:
             )
         result[key] = value
     return result
+
+
+# Additive v2 instrument observations; -1/empty text denote unavailable facts.
+BASELINE = {
+    "read_ok": "false when the reading is a placeholder for a failed status read",
+    "runtime_loaded": "whether the packaged sequencer status function exists",
+    "runtime_state": "sequencer runtime state, or none without a runtime",
+    "model_state": "instrument trigger-model state",
+    "model_block": "current trigger-model block",
+    "output_on": "source output enabled at this reading",
+    "output_off_highz": "output is OFF and the current source function uses HIGH-Z",
+    "records": "records retained by the sequencer",
+    "acked": "records acknowledged to the sequencer",
+    "unread_records": "records not yet read by the host; -1 if unknown",
+    "defbuffer1_n": "records in the front-panel defbuffer1",
+    "defbuffer2_n": "records in the front-panel defbuffer2",
+    "eventlog_count": "event-log count (entries are not consumed)",
+}
+CONFIGURATION = {
+    "backend": "backend class name",
+    "poll_period_s": "host buffer polling period in seconds",
+    "chunk_records": "maximum records per backend poll",
+    "serial_number": "instrument serial number read at connect",
+    "firmware": "instrument firmware read at connect",
+    "source_func": "current source function",
+    "source_offmode": "output-off mode of the current source function",
+    "measure_func": "current measurement function",
+    "measure_sense": "two- or four-wire sensing of the active measure function only",
+    "terminals": "selected source and measurement terminals",
+    "digio_modes": "digital line modes, lines 1 through 6",
+    "start_edge": "configured START detector edge",
+}

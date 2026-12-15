@@ -26,6 +26,7 @@ from typing import Any, Literal
 
 from bluesky import RunEngine
 from bluesky import plan_stubs as bps
+from bluesky.plans import count
 from bluesky.utils import Msg
 from keithley2460_ophyd.backend import SequenceBackend, SequenceRequest
 from keithley2460_ophyd.exceptions import ValidationError
@@ -317,6 +318,7 @@ def build_namespace(session: Session, *, backend: SequenceBackend | None = None)
         "tiled_store": tiled,
         "k2460": flyer,
         PLAN_NAME: run_from_sheet,
+        "count": count,
         "recover_sequencer": recover_sequencer,
         "archive_retained": archive_retained_records,
     }

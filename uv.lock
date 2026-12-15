@@ -1245,7 +1245,7 @@ requires-dist = [
     { name = "bluesky-tiled-plugins", marker = "extra == 'tiled'", specifier = "==2.0.13" },
     { name = "event-model", specifier = ">=1.23,<2" },
     { name = "h5py", specifier = ">=3.11,<4" },
-    { name = "keithley2460-ophyd", specifier = ">=0.3.0,<0.4" },
+    { name = "keithley2460-ophyd", specifier = ">=0.4.0,<0.5" },
     { name = "keithley2460-ophyd", extras = ["visa"], marker = "extra == 'visa'" },
     { name = "nbformat", specifier = ">=5.10,<6" },
     { name = "numpy", specifier = ">=2,<3" },
@@ -2172,7 +2172,7 @@ wheels = [
 
 [[package]]
 name = "keithley2460-ophyd"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bluesky" },
@@ -2181,9 +2181,9 @@ dependencies = [
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "ophyd" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6b/3f/5db298efb8900b65bd49e34a976a270db1a3b8d343731501795a20bd53a2/keithley2460_ophyd-0.3.0.tar.gz", hash = "sha256:2345a63af9131a3a55dd054e9385e3fc671c9c9be598f0b68e494ce49532c9a2", size = 88640, upload-time = "2026-12-04T10:20:04.004Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bc/34/a751558c4ce834d5cd6d0b78b4e1ff75f650feb105450b1761ddb0d23563/keithley2460_ophyd-0.4.0.tar.gz", hash = "sha256:20028039d06b9b7aa46bd18854ed800a322122553dbd1e18e70cf7124995c164", size = 92940, upload-time = "2026-12-14T18:59:00.261Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/77/91/a7130a72be5e4c38f39f2f79ae1e02abe429f92412932fb545588e0b3903/keithley2460_ophyd-0.3.0-py3-none-any.whl", hash = "sha256:6344d939cb5003aeaf315f3f09cfcfcf698e9b4da5c182eef24a523ff0adf17a", size = 57964, upload-time = "2026-12-04T10:20:02.889Z" },
+    { url = "https://files.pythonhosted.org/packages/46/df/db8261a0dc62fb2c082e7b1b586be89508b4ebf731a78ac5a4e342f4d03d/keithley2460_ophyd-0.4.0-py3-none-any.whl", hash = "sha256:83fd454aa025ec0650a2b18fc3df05f54643771cd356ed68ad2f4835002e67f3", size = 60335, upload-time = "2026-12-14T18:58:59.173Z" },
 ]
 
 [package.optional-dependencies]

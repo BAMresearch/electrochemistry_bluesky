@@ -46,3 +46,31 @@ Only `run_from_sheet`, `recover_sequencer` and `archive_retained` are permitted
 `qserver/session-simulator.toml` runs the same flow on the synthetic cell;
 `tests/contract/test_queueserver_manager.py` does that against a real RE
 Manager and redis.
+
+## Instrument status
+
+Every `run_sequence` run includes a standard `baseline` stream with the
+`k2460` reading at start and end, plus instrument configuration in its descriptor.
+The baseline is copied to Tiled and to `entry/instrument/baseline` in the run file;
+configuration is saved under `entry/instrument/configuration`. During a run,
+read the live `readout` stream for progress.
+
+Between runs, execute the stock Bluesky `count` plan immediately:
+
+```sh
+qserver queue execute plan '{"name": "count", "args": [["k2460"]], "kwargs": {"md": {"purpose": "instrument status"}}}'
+```
+
+This uses the worker's staged connection, changes no instrument settings and
+creates a Tiled run without an HDF5 file. The manager refuses it while busy.
+
+`oe-status --session session.toml` (or `OE_SESSION`) prints the latest reading
+from the session's Tiled store, including its run, phase, age and the
+instrument settings (off mode, terminals, sense, line modes, START edge). If a
+later read failed (`read_ok` false), it shows the newest real reading and a
+warning. It needs only
+read access to Tiled. With `--refresh`, it first executes that `count` through
+the idle manager and waits for its Tiled reading. Use `--zmq` or
+`QSERVER_ZMQ_CONTROL_ADDRESS` for a remote manager; the default is
+`tcp://127.0.0.1:60615`. It never opens an instrument connection. A local Tiled
+store must already be served by the session or `oe-tiled`.

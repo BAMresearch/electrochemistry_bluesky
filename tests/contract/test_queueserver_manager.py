@@ -172,9 +172,14 @@ def test_enqueued_row_runs_in_the_worker_and_writes_its_file(manager, tmp_path):
     api.wait_for_idle(timeout=120)
     assert api.status()["worker_environment_exists"]
     allowed = api.plans_allowed()["plans_allowed"]
-    assert set(allowed) == {"run_from_sheet", "recover_sequencer", "archive_retained"}
-    with pytest.raises(Exception, match="count"):
-        api.item_add(BPlan("count", ["k2460"]))
+    assert set(allowed) == {"count", "run_from_sheet", "recover_sequencer", "archive_retained"}
+    from electrochemistry_bluesky.status import refresh_status
+
+    uid = refresh_status(address, api=api)
+    assert uid in api.history_get()["items"][-1]["result"]["run_uids"]
+    assert api.history_get()["items"][-1]["result"]["exit_status"] == "completed"
+    assert not list(session.data_dir.glob("*.h5"))
+    assert not api.queue_get()["items"]
     sheet = make_template(tmp_path / "runs.xlsx")
     enqueue(queue_items(session, sheet, ["example-rest"], show=lambda _: None), address, api=api)
     api.queue_start()
@@ -230,6 +235,8 @@ def test_pause_immediate_abort_recover_and_run_again(manager, tmp_path):
     # that aborts the plan with no run. On a slow runner prepare takes seconds.
     wait(lambda: any((tmp_path / "data").rglob("*.h5")), 60, "run start")
     time.sleep(2)
+    with pytest.raises(Exception, match="(?i)(execut|running|idle|busy)"):
+        api.item_execute(BPlan("count", ["k2460"]))
     api.re_pause(option="immediate")
     wait(lambda: api.status(reload=True)["manager_state"] == "paused", 30, "pause")
     api.re_abort()
